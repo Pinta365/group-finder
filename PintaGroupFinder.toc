@@ -1,4 +1,4 @@
-## Interface: 120105
+## Interface: 120107
 ## Name: PintaGroupFinder
 ## Title: |cff45D388Pinta Group Finder|r
 ## Notes: A group finder addon for World of Warcraft.
