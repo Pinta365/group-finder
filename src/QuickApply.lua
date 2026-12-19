@@ -143,44 +143,53 @@ local function SetupAutoSignup()
 end
 
 ---Handle entry clicks to initiate quick signup.
+---Runs in PreClick: ApplyToGroup needs the click's hardware event, which is lost
+---once Blizzard's OnClick selects the result and rebuilds the list.
 local function SetupEntryClickHandler()
-    local clickHandler = function(entry, button)
+    local hookedEntries = {}
+
+    local preClickHandler = function(entry, button)
         local charDB = PintaGroupFinderCharDB or PGF.charDefaults
         local quickApply = charDB.quickApply or PGF.charDefaults.quickApply
-        
-        if not quickApply.enabled or button == "RightButton" or IsShiftKeyDown() then
+
+        if not quickApply.enabled or button ~= "LeftButton" or IsShiftKeyDown() then
             return
         end
-        
+
         local roles = GetRolesFromBlizzard()
         local hasAnyRole = roles.tank or roles.healer or roles.damage
-        
+
         if not hasAnyRole then
             return
         end
-        
+
+        local resultID = entry.resultID
+        if not resultID or (issecretvalue and issecretvalue(resultID)) then return end
+
         local searchPanel = LFGListFrame and LFGListFrame.SearchPanel
-        if not searchPanel then return end
-        
-        local canSelect = LFGListSearchPanelUtil_CanSelectResult and 
-                         LFGListSearchPanelUtil_CanSelectResult(entry.resultID)
-        local buttonEnabled = searchPanel.SignUpButton and searchPanel.SignUpButton:IsEnabled()
-        
-        if canSelect and buttonEnabled then
-            if searchPanel.selectedResult ~= entry.resultID then
-                if LFGListSearchPanel_SelectResult then
-                    LFGListSearchPanel_SelectResult(searchPanel, entry.resultID)
-                end
-            end
-            
-            if LFGListSearchPanel_SignUp then
-                PGF.Debug("Quick apply: signing up for", entry.resultID)
-                LFGListSearchPanel_SignUp(searchPanel)
-            end
+        local signUpButton = searchPanel and searchPanel.SignUpButton
+        if not signUpButton then return end
+
+        if not LFGListSearchPanelUtil_CanSelectResult(resultID) then return end
+
+        -- With nothing selected, Sign Up is disabled only because of the missing selection
+        local waitingForSelection = not searchPanel.selectedResult
+            and signUpButton.tooltip == LFG_LIST_SELECT_A_SEARCH_RESULT
+        if not signUpButton:IsEnabled() and not waitingForSelection then return end
+
+        PGF.Debug("Quick apply: signing up for", resultID)
+        if searchPanel.selectedResult == resultID then
+            LFGListSearchPanel_SignUp(searchPanel)
+        else
+            LFGListApplicationDialog_Show(LFGListApplicationDialog, resultID)
         end
     end
-    
-    hooksecurefunc("LFGListSearchEntry_OnClick", clickHandler)
+
+    hooksecurefunc("LFGListSearchEntry_Update", function(entry)
+        if hookedEntries[entry] then return end
+        entry:HookScript("PreClick", preClickHandler)
+        hookedEntries[entry] = true
+    end)
 end
 
 local partyRoleAutoAcceptHooked = false
